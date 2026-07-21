@@ -26,37 +26,19 @@ class FatigueScorer:
             setattr(self, state_attr, None)
             return False
 
-    def update(self, ear, mar, pitch, threshold):
-        # --- Eye closure / microsleep, with blink filtering ---
+    def update(self, ear, mar, pitch, threshold, live_cfg):
         raw_closed = ear < threshold
-        microsleep = self._duration_flag(raw_closed, "eye_closed_since", config.MICROSLEEP_SECONDS)
-
-        if raw_closed and not self._was_closed:
-            pass  # closure just started, timing handled above
-        if (not raw_closed) and self._was_closed:
-            # eye just reopened -- decide if it was a blink (short) rather than microsleep
-            pass
-        self._was_closed = raw_closed
-
-        eye_closure_score = 1.0 if microsleep else 0.0
-
-        # --- Yawning ---
-        raw_yawn = mar > config.MAR_THRESHOLD
-        real_yawn = self._duration_flag(raw_yawn, "yawn_since", config.YAWN_SECONDS)
-        if real_yawn and not self._was_yawning:
-            self.yawn_count += 1
-        self._was_yawning = real_yawn
-        yawn_score = 1.0 if real_yawn else 0.0
-
-        # --- Head pose ---
-        head_dropped = abs(pitch) > config.HEAD_DROP_DEGREES
-        head_sustained = self._duration_flag(head_dropped, "head_drop_since", config.HEAD_DROP_SECONDS)
-        head_score = 1.0 if head_sustained else 0.0
-
+        microsleep = self._duration_flag(raw_closed, "eye_closed_since", live_cfg.get("microsleep_seconds"))
+        ...
+        raw_yawn = mar > live_cfg.get("mar_threshold")
+        real_yawn = self._duration_flag(raw_yawn, "yawn_since", live_cfg.get("yawn_seconds"))
+        ...
+        head_dropped = abs(pitch) > live_cfg.get("head_drop_degrees")
+        ...
         fatigue = (
-            config.WEIGHT_EYE_CLOSURE * eye_closure_score
-            + config.WEIGHT_YAWN * yawn_score
-            + config.WEIGHT_HEAD_POSE * head_score
+            live_cfg.get("weight_eye") * eye_closure_score
+            + live_cfg.get("weight_yawn") * yawn_score
+            + live_cfg.get("weight_head") * head_score
         )
         return min(1.0, fatigue), microsleep, real_yawn
 

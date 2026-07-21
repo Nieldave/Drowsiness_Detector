@@ -40,3 +40,4 @@ SHAPE_PREDICTOR_PATH = "models/shape_predictor_68_face_landmarks.dat"  # unused 
 LOG_PATH = "logs/fatigue_log.csv"
 ALARM_SOUND = "assets/alarm.wav"
 CAUTION_SOUND = "assets/caution.wav"
+FACE_LANDMARKER_MODEL_PATH = "models/face_landmarker.task"

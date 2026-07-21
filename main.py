@@ -1,7 +1,9 @@
 """Entry point: wires camera -> vision processing -> fatigue scoring -> alerts -> HUD."""
 import time
 import cv2
-
+import threading
+from live_config import LiveConfig
+from settings_panel import launch_settings_panel
 import config
 from camera import CameraStream
 from landmark_detector import LandmarkDetector
@@ -17,6 +19,10 @@ from logger import FatigueLogger
 def main():
     cam = CameraStream(0).start()
     detector = LandmarkDetector()
+    live_cfg = LiveConfig()
+    threading.Thread(target=launch_settings_panel, args=(live_cfg,), daemon=True).start()
+    fatigue, microsleep, real_yawn = scorer.update(ear, mar, pitch, calibrator.threshold, live_cfg)
+    level = scorer.level_for_score(fatigue, live_cfg)
     window = SlidingWindow()
     calibrator = Calibrator()
     scorer = FatigueScorer()

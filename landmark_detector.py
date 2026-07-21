@@ -1,12 +1,15 @@
-"""Wraps MediaPipe FaceMesh and exposes just the landmark indices we need."""
+"""Wraps MediaPipe's Tasks API (FaceLandmarker) - replaces the legacy
+mp.solutions.face_mesh API, which is unreliable/removed in recent
+MediaPipe releases on Windows."""
+import time
 import mediapipe as mp
-import numpy as np
+from mediapipe.tasks import python as mp_python
+from mediapipe.tasks.python import vision as mp_vision
 
-# MediaPipe FaceMesh landmark indices
+# Landmark indices are unchanged from the old FaceMesh topology
 LEFT_EYE = [33, 160, 158, 133, 153, 144]
 RIGHT_EYE = [362, 385, 387, 263, 373, 380]
-MOUTH = [78, 81, 13, 311, 308, 402, 14, 178]   # outer+inner points for MAR
-# 3D model reference points for head pose (nose tip, chin, eye corners, mouth corners)
+MOUTH = [78, 81, 13, 311, 308, 402, 14, 178]
 POSE_LANDMARKS = {
     "nose_tip": 1,
     "chin": 152,
@@ -18,33 +21,30 @@ POSE_LANDMARKS = {
 
 
 class LandmarkDetector:
-    def __init__(self, max_faces=1, refine_landmarks=True,
-                 min_detection_confidence=0.5, min_tracking_confidence=0.5):
-        self.mp_face_mesh = mp.solutions.face_mesh
-        self.face_mesh = self.mp_face_mesh.FaceMesh(
-            max_num_faces=max_faces,
-            refine_landmarks=refine_landmarks,
-            min_detection_confidence=min_detection_confidence,
-            min_tracking_confidence=min_tracking_confidence,
+    def __init__(self, model_path="models/face_landmarker.task", max_faces=1):
+        base_options = mp_python.BaseOptions(model_asset_path=model_path)
+        options = mp_vision.FaceLandmarkerOptions(
+            base_options=base_options,
+            running_mode=mp_vision.RunningMode.VIDEO,
+            num_faces=max_faces,
         )
-        self.last_result = None
+        self.landmarker = mp_vision.FaceLandmarker.create_from_options(options)
+        self._start_time = time.time()
 
     def process(self, frame_bgr):
         """Returns list of (x, y) pixel landmarks for the first detected face, or None."""
         h, w = frame_bgr.shape[:2]
-        rgb = frame_bgr[:, :, ::-1]
-        results = self.face_mesh.process(rgb)
-        self.last_result = results
-        if not results.multi_face_landmarks:
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_bgr[:, :, ::-1])
+        timestamp_ms = int((time.time() - self._start_time) * 1000)
+        result = self.landmarker.detect_for_video(mp_image, timestamp_ms)
+
+        if not result.face_landmarks:
             return None
-        face_landmarks = results.multi_face_landmarks[0]
-        points = [(int(lm.x * w), int(lm.y * h)) for lm in face_landmarks.landmark]
-        return points
+        face = result.face_landmarks[0]
+        return [(int(lm.x * w), int(lm.y * h)) for lm in face]
 
     def get_eye_points(self, points):
-        left_eye = [points[i] for i in LEFT_EYE]
-        right_eye = [points[i] for i in RIGHT_EYE]
-        return left_eye, right_eye
+        return [points[i] for i in LEFT_EYE], [points[i] for i in RIGHT_EYE]
 
     def get_mouth_points(self, points):
         return [points[i] for i in MOUTH]
@@ -53,4 +53,4 @@ class LandmarkDetector:
         return {name: points[idx] for name, idx in POSE_LANDMARKS.items()}
 
     def close(self):
-        self.face_mesh.close()
+        self.landmarker.close()
